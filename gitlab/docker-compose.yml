@@ -1,26 +1,98 @@
+# GitLab CE + GitLab Runner для локальной разработки / CI/CD
+# Запуск: из chickchirick-build/docker/dev → make gitlab-up
+# или:    docker compose -f ../../gitlab/docker-compose.yml up -d
+
 services:
   gitlab:
-    image: gitlab/gitlab-ee:latest
-    container_name: gitlab
-    restart: always
-    hostname: 'gitlab.example.com'
+    image: gitlab/gitlab-ce:17.8.1-ce.0
+    container_name: chickchirick-gitlab
+    restart: unless-stopped
+    hostname: gitlab.local
     environment:
+      GITLAB_ROOT_PASSWORD: ${GITLAB_ROOT_PASSWORD:-changeme123456}
       GITLAB_OMNIBUS_CONFIG: |
-        external_url 'http://gitlab.local.com:8929'
+        external_url 'http://localhost:8929'
         gitlab_rails['gitlab_shell_ssh_port'] = 2424
-        registry_external_url 'http://gitlab.registry.local.com:5050'
+
+        # Container Registry
+        registry_external_url 'http://localhost:5050'
+        gitlab_rails['registry_enabled'] = true
+
+        # Уменьшаем потребление ресурсов для локальной разработки
         puma['worker_processes'] = 2
-        sidekiq['max_concurrency'] = 2
+        sidekiq['max_concurrency'] = 5
         prometheus_monitoring['enable'] = false
         postgresql['shared_buffers'] = "256MB"
-        gitaly['configuration'] = { concurrency: [{ 'rpc' => "/gitaly.SmartHTTPService/PostReceivePack", 'max_per_repo' => 2 }] }
+        postgresql['max_connections'] = 100
+        gitaly['configuration'] = {
+          concurrency: [
+            { 'rpc' => "/gitaly.SmartHTTPService/PostReceivePack", 'max_per_repo' => 4 }
+          ]
+        }
+
+        # CI/CD
+        gitlab_rails['gitlab_ci_enabled'] = true
+        gitlab_rails['artifacts_enabled'] = true
+        gitlab_rails['shared_runners_enabled'] = true
+
+        # Для локальной разработки отключаем HTTPS-редирект
+        nginx['redirect_http_to_https'] = false
+        nginx['listen_port'] = 8929
+        nginx['listen_https'] = false
+
+        # Пароль root при первом запуске (из env GITLAB_ROOT_PASSWORD)
+        gitlab_rails['initial_root_password'] = ENV['GITLAB_ROOT_PASSWORD']
+        gitlab_rails['display_initial_root_password'] = true
     ports:
-      - '8929:8929'
-      - '443:443'
-      - '2424:22'
-      - '5050:5050'
+      - "8929:8929"   # HTTP UI
+      - "2424:22"     # SSH (git clone/push)
+      - "5050:5050"   # Container Registry
     volumes:
-      - './config:/etc/gitlab'
-      - './logs:/var/log/gitlab'
-      - './data:/var/opt/gitlab'
-    shm_size: '256m'
+      - gitlab_config:/etc/gitlab
+      - gitlab_logs:/var/log/gitlab
+      - gitlab_data:/var/opt/gitlab
+    shm_size: "256m"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8929/-/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 20
+      start_period: 120s
+    networks:
+      - chickchirick-shared-network
+      - gitlab-internal
+
+  gitlab-runner:
+    image: gitlab/gitlab-runner:v17.8.1
+    container_name: chickchirick-gitlab-runner
+    restart: unless-stopped
+    depends_on:
+      gitlab:
+        condition: service_healthy
+    environment:
+      - DOCKER_HOST=unix:///var/run/docker.sock
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - gitlab_runner_config:/etc/gitlab-runner
+      - gitlab_runner_home:/home/gitlab-runner
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+      - "gitlab.local:host-gateway"
+    networks:
+      - chickchirick-shared-network
+      - gitlab-internal
+    # Runner регистрируется отдельно скриптом register-runner.sh
+    # после того, как GitLab полностью поднялся
+
+networks:
+  chickchirick-shared-network:
+    external: true
+  gitlab-internal:
+    driver: bridge
+
+volumes:
+  gitlab_config:
+  gitlab_logs:
+  gitlab_data:
+  gitlab_runner_config:
+  gitlab_runner_home:

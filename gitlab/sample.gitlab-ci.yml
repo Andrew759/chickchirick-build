@@ -1,0 +1,97 @@
+# Пример .gitlab-ci.yml для сервисов chickchirick
+# Скопируй в корень репозитория как .gitlab-ci.yml и подправь под сервис.
+#
+# Требует зарегистрированный Runner с тегами docker,local (см. make gitlab-register)
+
+stages:
+  - lint
+  - build
+  - test
+
+variables:
+  GO_VERSION: "1.23"
+  DOCKER_DRIVER: overlay2
+
+# ─── Lint ────────────────────────────────────────────────────────────────────
+lint:
+  stage: lint
+  tags:
+    - docker
+    - local
+  image: golangci/golangci-lint:v1.62-alpine
+  script:
+    - golangci-lint run --timeout 5m
+  allow_failure: true
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+# ─── Build ───────────────────────────────────────────────────────────────────
+build:
+  stage: build
+  tags:
+    - docker
+    - local
+  image: golang:${GO_VERSION}-alpine
+  before_script:
+    - apk add --no-cache git
+  script:
+    - go mod download
+    - CGO_ENABLED=0 go build -o bin/app ./cmd/...
+  artifacts:
+    paths:
+      - bin/
+    expire_in: 1 week
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_TAG
+
+# ─── Test ────────────────────────────────────────────────────────────────────
+test:
+  stage: test
+  tags:
+    - docker
+    - local
+  image: golang:${GO_VERSION}-alpine
+  services:
+    - name: postgres:17-alpine
+      alias: postgres
+  variables:
+    POSTGRES_DB: test
+    POSTGRES_USER: test
+    POSTGRES_PASSWORD: test
+    DB_HOST: postgres
+    DB_PORT: "5432"
+  before_script:
+    - apk add --no-cache git
+  script:
+    - go test -race -coverprofile=coverage.out ./...
+    - go tool cover -func=coverage.out
+  coverage: '/total:\s+\(statements\)\s+(\d+\.\d+)%/'
+  artifacts:
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage.out
+    expire_in: 1 week
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+# ─── Docker image (опционально, при наличии Dockerfile) ──────────────────────
+# build-image:
+#   stage: build
+#   tags:
+#     - docker
+#     - local
+#   image: docker:24
+#   services:
+#     - docker:24-dind
+#   variables:
+#     DOCKER_TLS_CERTDIR: ""
+#   script:
+#     - docker build -t $CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA -f build/dev/Dockerfile .
+#     - docker tag $CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA $CI_REGISTRY_IMAGE:latest
+#   rules:
+#     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
