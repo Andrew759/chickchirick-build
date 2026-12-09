@@ -4,7 +4,7 @@
 
 services:
   gitlab:
-    image: gitlab/gitlab-ce:17.8.1-ce.0
+    image: gitlab/gitlab-ce:19.5.10-ce.0
     container_name: chickchirick-gitlab
     restart: unless-stopped
     hostname: gitlab.local
@@ -18,7 +18,7 @@ services:
         registry_external_url 'http://localhost:5050'
         gitlab_rails['registry_enabled'] = true
 
-        # Уменьшаем потребление ресурсов для локальной разработки
+        # Уменьшение потребления ресурсов для локальной разработки
         puma['worker_processes'] = 2
         sidekiq['max_concurrency'] = 5
         prometheus_monitoring['enable'] = false
@@ -63,7 +63,7 @@ services:
       - gitlab-internal
 
   gitlab-runner:
-    image: gitlab/gitlab-runner:v17.8.1
+    image: gitlab/gitlab-runner:19.7.0-pre.311.gc5cfd5b4
     container_name: chickchirick-gitlab-runner
     restart: unless-stopped
     depends_on:
