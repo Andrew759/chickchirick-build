@@ -4,7 +4,7 @@
 
 services:
   gitlab:
-    image: gitlab/gitlab-ce:19.5.10-ce.0
+    image: gitlab/gitlab-ce:19.6.3-ce.0
     container_name: chickchirick-gitlab
     restart: unless-stopped
     hostname: gitlab.local
@@ -63,7 +63,7 @@ services:
       - gitlab-internal
 
   gitlab-runner:
-    image: gitlab/gitlab-runner:19.7.0-pre.311.gc5cfd5b4
+    image: gitlab/gitlab-runner:v19.6.2
     container_name: chickchirick-gitlab-runner
     restart: unless-stopped
     depends_on:
