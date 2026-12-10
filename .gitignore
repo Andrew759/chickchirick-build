@@ -1,2 +1,3 @@
 .idea
+gitlab/.env
 docker/.env

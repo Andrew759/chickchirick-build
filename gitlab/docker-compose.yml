@@ -1,7 +1,7 @@
-# GitLab CE + GitLab Runner для локальной разработки / CI/CD
-# Запуск: из chickchirick-build/docker/dev → make gitlab-up
+# GitLab CE + GitLab Runner
+# Хост/URL задаются в gitlab/.env (GITLAB_HOST, GITLAB_EXTERNAL_URL, ...)
 #
-# Версии зафиксированы:
+# Версии:
 #   GitLab CE:    19.6.3-ce.0
 #   GitLab Runner: v19.6.2
 
@@ -14,45 +14,41 @@ services:
     environment:
       GITLAB_ROOT_PASSWORD: ${GITLAB_ROOT_PASSWORD:-changeme123456}
       GITLAB_OMNIBUS_CONFIG: |
-        external_url 'http://localhost:8929'
-        gitlab_rails['gitlab_shell_ssh_port'] = 2424
+        external_url '${GITLAB_EXTERNAL_URL:-http://127.0.0.1:8929}'
+        gitlab_rails['gitlab_shell_ssh_port'] = ${GITLAB_SSH_PORT:-2424}
 
-        # Container Registry
-        registry_external_url 'http://localhost:5050'
+        registry_external_url '${GITLAB_REGISTRY_URL:-http://127.0.0.1:5050}'
         gitlab_rails['registry_enabled'] = true
-        registry_nginx['listen_port'] = 5050
+        registry_nginx['listen_port'] = ${GITLAB_REGISTRY_PORT:-5050}
         registry_nginx['listen_https'] = false
 
-        # Уменьшение потребления ресурсов для локальной разработки
         puma['worker_processes'] = 2
         sidekiq['max_concurrency'] = 5
         prometheus_monitoring['enable'] = false
         postgresql['shared_buffers'] = "256MB"
         postgresql['max_connections'] = 100
 
-        # CI/CD
         gitlab_rails['gitlab_ci_enabled'] = true
         gitlab_rails['artifacts_enabled'] = true
         gitlab_rails['shared_runners_enabled'] = true
 
-        # Для локальной разработки отключаем HTTPS-редирект
         nginx['redirect_http_to_https'] = false
-        nginx['listen_port'] = 8929
+        nginx['listen_port'] = ${GITLAB_HTTP_PORT:-8929}
         nginx['listen_https'] = false
 
-        # Пароль root при первом запуске (из env GITLAB_ROOT_PASSWORD)
         gitlab_rails['initial_root_password'] = ENV['GITLAB_ROOT_PASSWORD']
         gitlab_rails['display_initial_root_password'] = true
     ports:
-      - "8929:8929"
-      - "2424:22"
-      - "5050:5050"
+      - "${GITLAB_HTTP_PORT:-8929}:${GITLAB_HTTP_PORT:-8929}"
+      - "${GITLAB_SSH_PORT:-2424}:22"
+      - "${GITLAB_REGISTRY_PORT:-5050}:${GITLAB_REGISTRY_PORT:-5050}"
     volumes:
       - gitlab_config:/etc/gitlab
       - gitlab_logs:/var/log/gitlab
       - gitlab_data:/var/opt/gitlab
     shm_size: "512m"
     healthcheck:
+      # Внутри контейнера всегда 127.0.0.1
       test:
         [
           "CMD-SHELL",
@@ -70,8 +66,6 @@ services:
     image: gitlab/gitlab-runner:v19.6.2
     container_name: chickchirick-gitlab-runner
     restart: unless-stopped
-    # НЕ ждём healthy — иначе при долгом первом старте GitLab compose падает.
-    # Runner регистрируется отдельно после make gitlab-wait.
     depends_on:
       - gitlab
     environment:

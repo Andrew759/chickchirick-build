@@ -37,6 +37,21 @@ PROJECTS_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 BUILD_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 GITLAB_DIR="${BUILD_ROOT}/gitlab"
 
+load_gitlab_env() {
+  if [[ -f "${GITLAB_DIR}/.env" ]]; then
+    set -a
+    # shellcheck disable=SC1091
+    source "${GITLAB_DIR}/.env"
+    set +a
+  fi
+  GITLAB_HOST="${GITLAB_HOST:-127.0.0.1}"
+  GITLAB_HTTP_PORT="${GITLAB_HTTP_PORT:-8929}"
+  GITLAB_SSH_PORT="${GITLAB_SSH_PORT:-2424}"
+  GITLAB_REGISTRY_PORT="${GITLAB_REGISTRY_PORT:-5050}"
+  GITLAB_URL="${GITLAB_EXTERNAL_URL:-http://${GITLAB_HOST}:${GITLAB_HTTP_PORT}}"
+  GITLAB_REGISTRY_URL="${GITLAB_REGISTRY_URL:-http://${GITLAB_HOST}:${GITLAB_REGISTRY_PORT}}"
+}
+
 NETWORK="chickchirick-shared-network"
 ENV="dev"
 
@@ -155,6 +170,7 @@ gitlab_compose() {
 cmd_gitlab_up() {
   need_docker
   ensure_network
+  load_gitlab_env
 
   info "Поднимаю GitLab + GitLab Runner (--force-recreate)..."
   echo
@@ -166,9 +182,10 @@ cmd_gitlab_up() {
   echo
   ok "Контейнеры запущены (GitLab может ещё инициализироваться)"
   echo
-  echo -e "  ${CYAN}GitLab UI:${NC}     http://localhost:8929"
-  echo -e "  ${CYAN}Registry:${NC}      http://localhost:5050"
-  echo -e "  ${CYAN}SSH (git):${NC}     ssh://git@localhost:2424"
+  load_gitlab_env
+  echo -e "  ${CYAN}GitLab UI:${NC}     ${GITLAB_URL}"
+  echo -e "  ${CYAN}Registry:${NC}      ${GITLAB_REGISTRY_URL}"
+  echo -e "  ${CYAN}SSH (git):${NC}     ssh://git@${GITLAB_HOST}:${GITLAB_SSH_PORT}"
   echo
   echo -e "  ${YELLOW}Первый старт 5–15 минут. Смотри логи:${NC}"
   echo "    docker logs -f chickchirick-gitlab"
@@ -202,15 +219,17 @@ cmd_gitlab_status() {
 
 cmd_gitlab_wait() {
   need_docker
-  if [[ -x "${GITLAB_DIR}/wait-gitlab.sh" ]]; then
+  load_gitlab_env
+  if [[ -x "${GITLAB_DIR}/wait-gitlab.sh" ]] || [[ -f "${GITLAB_DIR}/wait-gitlab.sh" ]]; then
     bash "${GITLAB_DIR}/wait-gitlab.sh"
   else
     # fallback inline
     info "Ожидание готовности GitLab..."
     local max=90 i=0
     while (( i < max )); do
-      if curl -fsS -o /dev/null --max-time 3 "http://localhost:8929/-/health" 2>/dev/null; then
-        ok "GitLab готов: http://localhost:8929"
+      load_gitlab_env
+      if curl -fsS -o /dev/null --max-time 3 "${GITLAB_URL}/-/health" 2>/dev/null; then
+        ok "GitLab готов: ${GITLAB_URL}"
         return 0
       fi
       printf "\r  [%02d/%02d]   " "$i" "$max"
@@ -225,6 +244,7 @@ cmd_gitlab_wait() {
 
 cmd_gitlab_register() {
   need_docker
+  load_gitlab_env
   if [[ -x "${GITLAB_DIR}/register-runner.sh" ]] || [[ -f "${GITLAB_DIR}/register-runner.sh" ]]; then
     bash "${GITLAB_DIR}/register-runner.sh" "$@"
   else
