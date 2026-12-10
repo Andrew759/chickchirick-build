@@ -158,23 +158,26 @@ cmd_gitlab_up() {
 
   info "Поднимаю GitLab + GitLab Runner (--force-recreate)..."
   echo
-  # --force-recreate: не цепляемся к старому unhealthy-контейнеру
-  gitlab_compose up -d --remove-orphans --force-recreate
+  # Сначала только GitLab — без блокировки на healthy
+  gitlab_compose up -d --remove-orphans --force-recreate gitlab
+  # Runner можно поднять сразу: depends_on без condition: service_healthy
+  gitlab_compose up -d --remove-orphans --force-recreate gitlab-runner || warn "Runner не поднялся — GitLab ещё стартует, это ок"
 
   echo
-  ok "GitLab и Runner запущены"
+  ok "Контейнеры запущены (GitLab может ещё инициализироваться)"
   echo
   echo -e "  ${CYAN}GitLab UI:${NC}     http://localhost:8929"
   echo -e "  ${CYAN}Registry:${NC}      http://localhost:5050"
   echo -e "  ${CYAN}SSH (git):${NC}     ssh://git@localhost:2424"
   echo
-  echo -e "  ${YELLOW}Первый старт занимает 5–15 минут.${NC}"
-  echo "  Дождись готовности:"
+  echo -e "  ${YELLOW}Первый старт 5–15 минут. Смотри логи:${NC}"
+  echo "    docker logs -f chickchirick-gitlab"
+  echo
+  echo "  Когда готов:"
   echo "    ./start-all.sh gitlab-wait"
-  echo "  Затем зарегистрируй runner:"
   echo "    ./start-all.sh gitlab-register"
   echo
-  echo "  Логи: docker logs -f chickchirick-gitlab"
+  info "Статус: docker ps -a --filter name=chickchirick-gitlab"
 }
 
 cmd_gitlab_down() {
