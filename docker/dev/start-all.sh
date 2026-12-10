@@ -156,9 +156,10 @@ cmd_gitlab_up() {
   need_docker
   ensure_network
 
-  info "Поднимаю GitLab + GitLab Runner..."
+  info "Поднимаю GitLab + GitLab Runner (--force-recreate)..."
   echo
-  gitlab_compose up -d --remove-orphans
+  # --force-recreate: не цепляемся к старому unhealthy-контейнеру
+  gitlab_compose up -d --remove-orphans --force-recreate
 
   echo
   ok "GitLab и Runner запущены"
@@ -167,7 +168,7 @@ cmd_gitlab_up() {
   echo -e "  ${CYAN}Registry:${NC}      http://localhost:5050"
   echo -e "  ${CYAN}SSH (git):${NC}     ssh://git@localhost:2424"
   echo
-  echo -e "  ${YELLOW}Первый старт занимает 3–8 минут.${NC}"
+  echo -e "  ${YELLOW}Первый старт занимает 5–15 минут.${NC}"
   echo "  Дождись готовности:"
   echo "    ./start-all.sh gitlab-wait"
   echo "  Затем зарегистрируй runner:"

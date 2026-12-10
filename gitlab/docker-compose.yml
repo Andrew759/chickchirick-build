@@ -1,6 +1,10 @@
 # GitLab CE + GitLab Runner для локальной разработки / CI/CD
 # Запуск: из chickchirick-build/docker/dev → make gitlab-up
 # или:    docker compose -f ../../gitlab/docker-compose.yml up -d
+#
+# Версии зафиксированы (не latest):
+#   GitLab CE:    19.6.3-ce.0
+#   GitLab Runner: v19.6.2
 
 services:
   gitlab:
@@ -41,20 +45,26 @@ services:
         gitlab_rails['initial_root_password'] = ENV['GITLAB_ROOT_PASSWORD']
         gitlab_rails['display_initial_root_password'] = true
     ports:
-      - "8929:8929"
-      - "2424:22"
-      - "5050:5050"
+      - "8929:8929"   # HTTP UI
+      - "2424:22"     # SSH (git clone/push)
+      - "5050:5050"   # Container Registry
     volumes:
       - gitlab_config:/etc/gitlab
       - gitlab_logs:/var/log/gitlab
       - gitlab_data:/var/opt/gitlab
     shm_size: "512m"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8929/-/health || exit 1"]
+      # Первый старт 19.x может занять 5–15 минут — длинный start_period + retries
+      # Пробуем и 8929 (наш listen_port), и 80 (дефолт omnibus, если listen ещё не применился)
+      test:
+        [
+          "CMD-SHELL",
+          "curl -fsS http://127.0.0.1:8929/-/health || curl -fsS http://127.0.0.1:80/-/health || exit 1",
+        ]
       interval: 30s
-      timeout: 10s
-      retries: 40
-      start_period: 300s
+      timeout: 15s
+      retries: 60
+      start_period: 600s
     networks:
       - chickchirick-shared-network
       - gitlab-internal
@@ -78,6 +88,8 @@ services:
     networks:
       - chickchirick-shared-network
       - gitlab-internal
+    # Runner регистрируется отдельно скриптом register-runner.sh
+    # после того, как GitLab полностью поднялся
 
 networks:
   chickchirick-shared-network:
