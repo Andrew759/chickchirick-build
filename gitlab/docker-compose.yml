@@ -17,6 +17,8 @@ services:
         # Container Registry
         registry_external_url 'http://localhost:5050'
         gitlab_rails['registry_enabled'] = true
+        registry_nginx['listen_port'] = 5050
+        registry_nginx['listen_https'] = false
 
         # Уменьшение потребления ресурсов для локальной разработки
         puma['worker_processes'] = 2
@@ -24,11 +26,6 @@ services:
         prometheus_monitoring['enable'] = false
         postgresql['shared_buffers'] = "256MB"
         postgresql['max_connections'] = 100
-        gitaly['configuration'] = {
-          concurrency: [
-            { 'rpc' => "/gitaly.SmartHTTPService/PostReceivePack", 'max_per_repo' => 4 }
-          ]
-        }
 
         # CI/CD
         gitlab_rails['gitlab_ci_enabled'] = true
@@ -44,20 +41,20 @@ services:
         gitlab_rails['initial_root_password'] = ENV['GITLAB_ROOT_PASSWORD']
         gitlab_rails['display_initial_root_password'] = true
     ports:
-      - "8929:8929"   # HTTP UI
-      - "2424:22"     # SSH (git clone/push)
-      - "5050:5050"   # Container Registry
+      - "8929:8929"
+      - "2424:22"
+      - "5050:5050"
     volumes:
       - gitlab_config:/etc/gitlab
       - gitlab_logs:/var/log/gitlab
       - gitlab_data:/var/opt/gitlab
-    shm_size: "256m"
+    shm_size: "512m"
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8929/-/health || exit 1"]
       interval: 30s
       timeout: 10s
-      retries: 20
-      start_period: 120s
+      retries: 40
+      start_period: 300s
     networks:
       - chickchirick-shared-network
       - gitlab-internal
@@ -81,8 +78,6 @@ services:
     networks:
       - chickchirick-shared-network
       - gitlab-internal
-    # Runner регистрируется отдельно скриптом register-runner.sh
-    # после того, как GitLab полностью поднялся
 
 networks:
   chickchirick-shared-network:
