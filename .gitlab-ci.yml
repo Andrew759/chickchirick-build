@@ -1,0 +1,63 @@
+# GitLab CI/CD — dev
+stages: [build, test, deploy]
+default:
+  tags: [docker, chickchirick, prod]
+  interruptible: true
+variables:
+  COMPOSE_PROJECT_NAME: chickchirick-build-rabbitmq
+build:
+  stage: build
+  image: docker:24
+  script:
+    - docker compose --env-file docker/.env.example -f docker/docker-compose.yml config -q
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH
+    - if: $CI_COMMIT_TAG
+
+"deploy:dev":
+  stage: deploy
+  image: docker:24
+  resource_group: dev
+  interruptible: false
+  needs: [build]
+  script:
+    - |
+      if [ -n "${RABBITMQ_ENV_FILE:-}" ]; then cp "$RABBITMQ_ENV_FILE" docker/.env; fi
+      test -s docker/.env || { echo "Configure RABBITMQ_ENV_FILE (GitLab File variable)" >&2; exit 1; }
+    - |
+      docker network inspect chickchirick-shared-network >/dev/null 2>&1 || docker network create chickchirick-shared-network || docker network inspect chickchirick-shared-network >/dev/null
+      docker run --rm -v /srv/chickchirick:/deploy alpine:3.22 mkdir -p "/deploy/$COMPOSE_PROJECT_NAME"
+      set -o pipefail
+      tar --exclude=.git --exclude=data --exclude=node_modules --exclude=dist -cf - . | docker run --rm -i -v /srv/chickchirick:/deploy alpine:3.22 sh -c 'cd "$1" && find . -mindepth 1 -maxdepth 1 ! -name data -exec rm -rf {} + && tar -xf -' sh "/deploy/$COMPOSE_PROJECT_NAME"
+    - |
+      docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v /srv/chickchirick:/srv/chickchirick -w "/srv/chickchirick/$COMPOSE_PROJECT_NAME" -e COMPOSE_PROJECT_NAME docker:24 docker compose --env-file docker/.env -f docker/docker-compose.yml up -d --build --force-recreate --remove-orphans
+      docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v /srv/chickchirick:/srv/chickchirick -w "/srv/chickchirick/$COMPOSE_PROJECT_NAME" -e COMPOSE_PROJECT_NAME docker:24 docker compose --env-file docker/.env -f docker/docker-compose.yml ps
+  environment:
+    name: dev
+    url: http://192.168.0.102:15672
+    on_stop: stop:dev
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_BRANCH == "dev"
+
+"stop:dev":
+  stage: deploy
+  image: docker:24
+  resource_group: dev
+  interruptible: false
+  needs: []
+  variables:
+    GIT_STRATEGY: none
+  script:
+    - |
+      docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v /srv/chickchirick:/srv/chickchirick -w "/srv/chickchirick/$COMPOSE_PROJECT_NAME" -e COMPOSE_PROJECT_NAME docker:24 docker compose --env-file docker/.env -f docker/docker-compose.yml down --remove-orphans
+  environment:
+    name: dev
+    action: stop
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+    - if: $CI_COMMIT_BRANCH == "dev"
+      when: manual
+  allow_failure: true
