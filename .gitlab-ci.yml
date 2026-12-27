@@ -85,33 +85,41 @@ build:
   stage: users
   trigger:
     project: chickchirick/chickchirick-users
+    branch: dev
 
 "deploy-all:auth":
   extends: .deploy-all-trigger
   stage: auth
   trigger:
     project: chickchirick/chickchirick-auth
+    branch: dev
 
 "deploy-all:messages":
   extends: .deploy-all-trigger
   stage: services
   trigger:
     project: chickchirick/chickchirick-messages
+    #TODO: временно
+    branch: feature-grpc
 
 "deploy-all:files":
   extends: .deploy-all-trigger
   stage: services
   trigger:
     project: chickchirick/chickchirick-files
+    #TODO: временно
+    branch: feature-grpc
 
 "deploy-all:stickers":
   extends: .deploy-all-trigger
   stage: services
   trigger:
     project: chickchirick/chickchirick-stickers
+    branch: dev
 
 "deploy-all:frontend":
   extends: .deploy-all-trigger
   stage: frontend
   trigger:
     project: chickchirick/chickchirick-frontend
+    branch: dev
