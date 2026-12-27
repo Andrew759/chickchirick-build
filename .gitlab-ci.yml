@@ -1,5 +1,5 @@
 # GitLab CI/CD — dev
-stages: [build, test, deploy]
+stages: [build, test, deploy, users, auth, services, frontend]
 default:
   tags: [docker, chickchirick, prod]
   interruptible: true
@@ -56,8 +56,62 @@ build:
     name: dev
     action: stop
   rules:
+    - if: '$DEPLOY_ALL == "true"'
+      when: never
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       when: manual
     - if: $CI_COMMIT_BRANCH == "dev"
       when: manual
   allow_failure: true
+
+
+# Full deployment: opt-in via make gitlab-deploy-all or a web pipeline
+# with DEPLOY_ALL=true. Normal pushes retain their existing behavior.
+# Omit branch: each downstream project's default branch is used.
+.deploy-all-trigger:
+  inherit:
+    variables: false
+    default: false
+  rules:
+    - if: '$DEPLOY_ALL == "true" && ($CI_PIPELINE_SOURCE == "api" || $CI_PIPELINE_SOURCE == "web") && ($CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH || $CI_COMMIT_BRANCH == "dev")'
+  trigger:
+    strategy: mirror
+    forward:
+      yaml_variables: false
+      pipeline_variables: false
+
+"deploy-all:users":
+  extends: .deploy-all-trigger
+  stage: users
+  trigger:
+    project: chickchirick/chickchirick-users
+
+"deploy-all:auth":
+  extends: .deploy-all-trigger
+  stage: auth
+  trigger:
+    project: root/chickchirick-auth
+
+"deploy-all:messages":
+  extends: .deploy-all-trigger
+  stage: services
+  trigger:
+    project: chickchirick/chickchirick-messages
+
+"deploy-all:files":
+  extends: .deploy-all-trigger
+  stage: services
+  trigger:
+    project: chickchirick/chickchirick-files
+
+"deploy-all:stickers":
+  extends: .deploy-all-trigger
+  stage: services
+  trigger:
+    project: chickchirick/chickchirick-stickers
+
+"deploy-all:frontend":
+  extends: .deploy-all-trigger
+  stage: frontend
+  trigger:
+    project: chickchirick/chickchirick-frontend

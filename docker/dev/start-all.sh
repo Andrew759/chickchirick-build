@@ -266,6 +266,36 @@ cmd_gitlab_logs() {
   esac
 }
 
+cmd_gitlab_deploy_all() {
+  load_gitlab_env
+  if ! command -v go &>/dev/null || ! go version >/dev/null 2>&1; then
+    err "Для gitlab-deploy-all нужен Go 1.20 или новее"
+    return 1
+  fi
+  local token="${GITLAB_TOKEN:-${GITLAB_API_TOKEN:-}}"
+  if [[ -z "$token" ]]; then
+    if [[ ! -t 0 ]]; then
+      err "Укажи GITLAB_TOKEN (access token с областью api)"
+      return 1
+    fi
+    read -r -s -p "GitLab access token (api): " token
+    printf '\n' >&2
+    if [[ -z "$token" ]]; then
+      err "GitLab token пуст"
+      return 1
+    fi
+  fi
+  # The Go tool uses only the standard library, no downloads are needed.
+  (
+    cd "${SCRIPT_DIR}/gitlab-deploy-all"
+    local temp_dir
+    temp_dir="$(mktemp -d)"
+    trap 'rm -rf -- "$temp_dir"' EXIT
+    GOWORK=off GOTOOLCHAIN=local go build -o "$temp_dir/gitlab-deploy-all" .
+    GITLAB_URL="${GITLAB_URL}" GITLAB_TOKEN="$token" "$temp_dir/gitlab-deploy-all" "$@"
+  )
+}
+
 # ─── Основные команды ───────────────────────────────────────────────────────
 
 cmd_up() {
@@ -421,6 +451,7 @@ GitLab:     ${GITLAB_DIR}
   gitlab-status   Статус контейнеров GitLab
   gitlab-wait     Дождаться готовности GitLab и показать root-пароль
   gitlab-register Зарегистрировать Runner (после gitlab-wait)
+  gitlab-deploy-all  Сборка и деплой всех проектов через GitLab CI/CD
   gitlab-logs [gitlab|runner]
                   Логи GitLab или Runner
 
@@ -450,6 +481,7 @@ main() {
     gitlab-wait)      cmd_gitlab_wait "$@" ;;
     gitlab-register)  cmd_gitlab_register "$@" ;;
     gitlab-logs)      cmd_gitlab_logs "$@" ;;
+    gitlab-deploy-all) cmd_gitlab_deploy_all "$@" ;;
     -h|--help|help|"") usage ;;
     *)
       err "Неизвестная команда: $cmd"

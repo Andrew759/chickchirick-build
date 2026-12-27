@@ -10,7 +10,7 @@
 # Если всё же используешь sudo — права на скрипт не важны (вызывается через bash).
 
 .PHONY: up down status logs build frontend help \
-        gitlab-up gitlab-down gitlab-status gitlab-wait gitlab-register gitlab-logs
+        gitlab-up gitlab-down gitlab-status gitlab-wait gitlab-register gitlab-logs gitlab-deploy-all
 
 SCRIPT := start-all.sh
 
@@ -51,6 +51,9 @@ gitlab-register:
 
 gitlab-logs:
 	@bash $(SCRIPT) gitlab-logs $(svc)
+
+gitlab-deploy-all:
+	@bash $(SCRIPT) gitlab-deploy-all
 
 help:
 	@bash $(SCRIPT) help
