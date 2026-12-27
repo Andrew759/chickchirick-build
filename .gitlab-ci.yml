@@ -90,7 +90,7 @@ build:
   extends: .deploy-all-trigger
   stage: auth
   trigger:
-    project: root/chickchirick-auth
+    project: chickchirick/chickchirick-auth
 
 "deploy-all:messages":
   extends: .deploy-all-trigger
